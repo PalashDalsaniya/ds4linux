@@ -244,7 +244,7 @@ VirtualDevice::VirtualDevice(const std::array<std::uint8_t, 6>& mac)
 
     auto& cr = ev.u.create2;
     std::strncpy(reinterpret_cast<char*>(cr.name),
-                 "Sony Computer Entertainment Wireless Controller",
+                 "Wireless Controller",
                  sizeof(cr.name) - 1);
     std::strncpy(reinterpret_cast<char*>(cr.phys),
                  std::string(kVirtualDS4Phys).c_str(),
@@ -256,7 +256,7 @@ VirtualDevice::VirtualDevice(const std::array<std::uint8_t, 6>& mac)
     cr.bus     = BUS_USB;
     cr.vendor  = kVidSony;
     cr.product = kPidDS4v1;     // DS4 v1 (CUH-ZCT1x)
-    cr.version = 0x0111;        // v1.11 Gamepad
+    cr.version = 0x0100;        // DS4 v1 USB bcdDevice
     cr.country = 0;
 
     // Embed the HID report descriptor
@@ -531,14 +531,18 @@ void VirtualDevice::Impl::handle_events() {
                 break;
             }
             case 0xA3: {
-                // DS4 firmware info (49 bytes) — zeroed with report ID
-                std::uint8_t info[49]{};
-                info[0] = 0xA3;
-                // Byte 1-2: HW version
-                info[1] = 0x00; info[2] = 0x01;
-                // Reversed for Little-Endian parsing -> 30:0E:D5:89:8C:29
-                info[4] = 0x29; info[5] = 0x8C; info[6] = 0x89;
-                info[7] = 0xD5; info[8] = 0x0E; info[9] = 0x30;
+                // ViGEmBus sys/Ds4Pdo.cpp reference (see LICENSES/ViGEmBus.txt).
+                // LE16 hardware version at 0x23: 0x3100 (Detroit/libScePad
+                // requires > 0x30FF). Firmware version at 0x29: 0x0049.
+                static constexpr std::uint8_t info[49] = {
+                    0xA3, 0x41, 0x75, 0x67, 0x20, 0x20, 0x33, 0x20,
+                    0x32, 0x30, 0x31, 0x33, 0x00, 0x00, 0x00, 0x00,
+                    0x00, 0x30, 0x37, 0x3A, 0x30, 0x31, 0x3A, 0x31,
+                    0x32, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                    0x00, 0x00, 0x01, 0x00, 0x31, 0x03, 0x00, 0x00,
+                    0x00, 0x49, 0x00, 0x05, 0x00, 0x00, 0x80, 0x03,
+                    0x00
+                };
                 reply.u.get_report_reply.size = sizeof(info);
                 std::memcpy(reply.u.get_report_reply.data, info, sizeof(info));
                 break;

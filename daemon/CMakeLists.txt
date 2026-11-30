@@ -37,3 +37,6 @@ target_link_options(ds4linux-daemon PRIVATE
 )
 
 install(TARGETS ds4linux-daemon DESTINATION bin)
+install(FILES "${PROJECT_SOURCE_DIR}/LICENSES/ViGEmBus.txt"
+    DESTINATION share/doc/ds4linux
+)
