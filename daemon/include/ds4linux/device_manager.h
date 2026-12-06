@@ -2,6 +2,7 @@
 // ds4linux::daemon — Device manager: orchestrates physical → virtual mapping
 
 #include "ds4linux/input_device.h"
+#include "ds4linux/mapping.h"
 #include "ds4linux/node_hider.h"
 #include "ds4linux/virtual_device.h"
 
@@ -67,6 +68,7 @@ struct ControllerSlot {
     // is applied), and the last state sent to the virtual output (after)
     DS4InputState ds4_state;
     DS4InputState output_state;
+    RollTracker   roll;               // controller tilt, for gyro steering
 
     // Rumble: the applications' level, a test override that wins until
     // test_rumble_until, and the level last sent to the motors (-1 = none)

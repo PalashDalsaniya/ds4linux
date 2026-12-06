@@ -7,6 +7,7 @@
 #include <ds4linux/profile.h>
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 
 namespace ds4linux::daemon {
@@ -15,8 +16,33 @@ namespace ds4linux::daemon {
 using ButtonSet = std::array<bool, kDS4ButtonCount>;
 [[nodiscard]] ButtonSet pressed_buttons(const DS4InputState& s);
 
-/// Apply a profile's deadzones and button remaps to a raw controller state.
-[[nodiscard]] DS4InputState apply_profile(const DS4InputState& raw, const Profile& p);
+/// Tracks the controller's roll: its tilt about the axis pointing away from
+/// the player, in degrees, positive with the right side down.  The
+/// accelerometer gives the absolute tilt (gravity) and the gyro's roll rate
+/// smooths it, so shakes and bumps don't jitter the result (complementary
+/// filter).  Feed it every motion frame.
+class RollTracker {
+public:
+    /// Update from the state's IMU fields; `now` times the frame when the
+    /// state carries no sensor clock.  Returns the new roll.
+    double update(const DS4InputState& s, std::chrono::steady_clock::time_point now);
+
+    [[nodiscard]] double degrees() const noexcept { return valid_ ? roll_ : 0.0; }
+    void reset() noexcept { valid_ = false; }
+
+private:
+    bool          valid_ = false;
+    double        roll_  = 0.0;
+    bool          had_sensor_time_ = false;
+    std::uint32_t last_sensor_us_  = 0;
+    std::chrono::steady_clock::time_point last_time_{};
+};
+
+/// Apply a profile's deadzones, gyro steering and button remaps to a raw
+/// controller state.  `roll_deg` is the controller's roll (see RollTracker),
+/// used when the profile's gyro steering is on.
+[[nodiscard]] DS4InputState apply_profile(const DS4InputState& raw, const Profile& p,
+                                          double roll_deg = 0.0);
 
 /// Scale a rumble motor value (0–255) by the profile's rumble strength.
 [[nodiscard]] std::uint8_t scale_rumble(int value, double strength);

@@ -3,6 +3,9 @@
 
 #include "ds4linux/mapping.h"
 
+#include <ds4linux/constants.h>
+
+#include <cmath>
 #include <cstdio>
 #include <string>
 using namespace ds4linux; using namespace ds4linux::daemon;
@@ -47,6 +50,44 @@ int main() {
     // unmapped L2 keeps analog even when partially pressed (button not yet down)
     { Profile d; d.button_map = {{DS4Button::Cross, DS4Button::Circle}}; DS4InputState s; s.l2 = 17;
       CHECK(apply_profile(s, d).l2 == 17); }
+    // gyro steering: off by default; roll maps onto LX through deadzone / max angle, added to the stick
+    { Profile d; DS4InputState s; CHECK(apply_profile(s, d, 30.0).lx == 0x80); }
+    { Profile g; g.left_stick_dz.type = DeadzoneType::None; g.gyro_steering = {true, 40.0, 5.0, false};
+      DS4InputState s;
+      CHECK(apply_profile(s, g, 4.0).lx == 0x80);           // inside deadzone
+      CHECK(apply_profile(s, g, 40.0).lx == 255);           // full lock right
+      CHECK(apply_profile(s, g, -60.0).lx == 0);            // beyond max → full left
+      int half = apply_profile(s, g, 22.5).lx; CHECK(half > 0xC0 - 3 && half < 0xC0 + 3);
+      CHECK(apply_profile(s, g, 22.5).ly == 0x80);          // Y untouched
+      s.lx = 0x80 - 64; CHECK(apply_profile(s, g, 22.5).lx == 0x80);  // stick left cancels tilt right
+      s.lx = 255; CHECK(apply_profile(s, g, 30.0).lx == 255);         // sum clamps
+      g.gyro_steering.invert = true; s.lx = 0x80; CHECK(apply_profile(s, g, 40.0).lx == 0); }
+    // roll tracker: no data → 0, level → 0, tilt converges, pitch-independent, gyro spikes smoothed
+    { using namespace std::chrono; RollTracker t; DS4InputState s; auto now = steady_clock::now();
+      CHECK(t.update(s, now) == 0.0 && t.degrees() == 0.0);  // no motion data
+      s.accel_y = 8192; s.has_sensor_time = true; s.sensor_time_us = 1000;
+      CHECK(std::fabs(t.update(s, now)) < 1e-9);
+      // tilt 30° right (accel X negative): converges to +30
+      s.accel_x = static_cast<std::int16_t>(-8192 * 0.5); s.accel_y = static_cast<std::int16_t>(8192 * std::sqrt(3.0) / 2);
+      for (int i = 0; i < 500; ++i) { s.sensor_time_us += 4000; t.update(s, now); }
+      CHECK(std::fabs(t.degrees() - 30.0) < 0.5);
+      // pitched 60° toward the player: roll still 30
+      { RollTracker p; DS4InputState q = s; q.accel_y = static_cast<std::int16_t>(8192 * std::sqrt(3.0) / 2 * 0.5);
+        q.accel_z = static_cast<std::int16_t>(8192 * std::sqrt(3.0) / 2 * std::sqrt(3.0) / 2);
+        CHECK(std::fabs(p.update(q, now) - 30.0) < 0.5); }
+      // a short gyro spike with steady gravity barely moves it
+      s.gyro_z = -200 * kDS4GyroPerDegS; s.sensor_time_us += 4000; t.update(s, now);  // rolling further right
+      CHECK(t.degrees() > 30.0 && t.degrees() < 31.5);
+      t.reset(); CHECK(t.degrees() == 0.0); }
+    // gyro steering JSON: round trip and clamping
+    { Profile p; p.name = "G"; p.gyro_steering = {true, 30.0, 4.0, true};
+      Profile q = profile_from_json(profile_to_json(p));
+      CHECK(q.gyro_steering.enabled && q.gyro_steering.max_angle == 30.0 && q.gyro_steering.deadzone == 4.0
+            && q.gyro_steering.invert); }
+    { Profile p = profile_from_json(R"({"name":"G","gyro_steering":{"enabled":1,"max_angle":500,"deadzone":-2}})");
+      CHECK(!p.gyro_steering.enabled && p.gyro_steering.max_angle == 90.0 && p.gyro_steering.deadzone == 0.0); }
+    { Profile p = profile_from_json(R"({"name":"G","gyro_steering":{"max_angle":10,"deadzone":30}})");
+      CHECK(p.gyro_steering.deadzone < p.gyro_steering.max_angle); }
     CHECK(scale_rumble(255, 0.6) == 153); CHECK(scale_rumble(300, 2.0) == 255); CHECK(scale_rumble(10, -1) == 0);
 
     // Profile validation: out-of-range values are clamped, unknown keys ignored

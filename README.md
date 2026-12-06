@@ -6,7 +6,7 @@ A native Linux clone of [DS4Windows](https://ds4-windows.com/download/). ds4linu
 
 - **Virtual DualShock 4** with buttons, sticks, triggers, two-finger touchpad, gyro and accelerometer, battery level, rumble and lightbar. Or a **virtual Xbox 360** controller with rumble, for XInput-only games. Switch at any time.
 - **DualShock 4, DualSense and DualSense Edge**, over USB or Bluetooth. Several controllers at once, each with its own virtual controller.
-- **Profiles**, remembered per controller: stick deadzones (circular / square), trigger deadzones, button remapping, rumble strength, lightbar colour.
+- **Profiles**, remembered per controller: stick deadzones (circular / square), trigger deadzones, gyro steering (tilt to steer), button remapping, rumble strength, lightbar colour.
 - **Hotplug**: controllers can be connected and disconnected at any time.
 - **On demand**: start it when you want emulation; stop it and your controllers are normal controllers again. Optionally start at boot.
 - **`ds4linux-ctl`** command-line tool and a **Qt 6 GUI** with a live controller tester.

@@ -57,6 +57,7 @@ ds4linux-ctl [--socket PATH] [-d DEVICE] <command> [args]
 | `rumble` | 0–100 (percent) | `profile set Racing rumble 60` |
 | `left-stick`, `right-stick` | `INNER[,OUTER[,circular\|square\|none]]` in percent | `profile set Racing left-stick 10,90,circular` |
 | `l2`, `r2` | `INNER[,OUTER]` in percent; `0,100` turns it off | `profile set Racing r2 5` |
+| `gyro-steering` | `off`, `on`, or `MAX[,DEADZONE[,invert\|normal]]` in degrees (turns it on) | `profile set Racing gyro-steering 40,3` |
 
 Buttons: `cross circle square triangle l1 r1 l2 r2 share options l3 r3 ps touchpad dpad_up dpad_down dpad_left dpad_right`.
 

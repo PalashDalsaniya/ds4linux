@@ -565,6 +565,7 @@ void DeviceManager::translate_events() {
                         if (code == SYN_REPORT) {
                             frame_end = true;
                             slot.last_motion_sync = now;
+                            slot.roll.update(slot.ds4_state, now);
                         }
                         return;
                     }
@@ -614,7 +615,12 @@ void DeviceManager::translate_events() {
 
 /// Map the raw state through the slot's profile and send it to the output.
 void DeviceManager::emit(ControllerSlot& slot) {
-    slot.output_state = apply_profile(slot.ds4_state, slot.profile);
+    // A lost or stalled motion sensor must not leave the stick steered
+    constexpr auto kRollStallTimeout = std::chrono::milliseconds(250);
+    const bool motion_live = slot.physical_motion &&
+        std::chrono::steady_clock::now() - slot.last_motion_sync < kRollStallTimeout;
+    if (!motion_live) slot.roll.reset();
+    slot.output_state = apply_profile(slot.ds4_state, slot.profile, slot.roll.degrees());
     slot.virtual_dev->send_report(slot.output_state);
 }
 

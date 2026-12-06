@@ -80,6 +80,12 @@ static double get_number(const json& j, const char* key, double def, double lo, 
     return std::clamp(v, lo, hi);
 }
 
+/// Read a boolean from `j[key]`, falling back to `def` when missing or not a bool.
+static bool get_bool(const json& j, const char* key, bool def) {
+    if (!j.is_object() || !j.contains(key) || !j[key].is_boolean()) return def;
+    return j[key].get<bool>();
+}
+
 static json lightbar_to_json(const LightbarColor& c) {
     return { {"r", c.r}, {"g", c.g}, {"b", c.b} };
 }
@@ -108,6 +114,26 @@ static DeadzoneParams deadzone_from_json(const json& j, const DeadzoneParams& de
     dz.outer = get_number(j, "outer", def.outer, 0.05, 1.0);
     if (dz.outer <= dz.inner) dz.outer = std::min(1.0, dz.inner + 0.05);
     return dz;
+}
+
+static json gyro_steering_to_json(const GyroSteeringParams& g) {
+    return {
+        {"enabled",   g.enabled},
+        {"max_angle", g.max_angle},
+        {"deadzone",  g.deadzone},
+        {"invert",    g.invert},
+    };
+}
+
+static GyroSteeringParams gyro_steering_from_json(const json& j) {
+    const GyroSteeringParams def;
+    GyroSteeringParams g;
+    g.enabled   = get_bool(j, "enabled", def.enabled);
+    g.max_angle = get_number(j, "max_angle", def.max_angle, 10.0, 90.0);
+    g.deadzone  = get_number(j, "deadzone", def.deadzone, 0.0, 30.0);
+    g.deadzone  = std::min(g.deadzone, g.max_angle - 5.0);
+    g.invert    = get_bool(j, "invert", def.invert);
+    return g;
 }
 
 static json button_map_to_json(const ButtonMap& m) {
@@ -144,6 +170,7 @@ std::string profile_to_json(const Profile& p) {
     j["right_stick_dz"]     = deadzone_to_json(p.right_stick_dz);
     j["left_trigger_dz"]    = deadzone_to_json(p.left_trigger_dz);
     j["right_trigger_dz"]   = deadzone_to_json(p.right_trigger_dz);
+    j["gyro_steering"]      = gyro_steering_to_json(p.gyro_steering);
     j["button_map"]         = button_map_to_json(p.button_map);
     return j.dump(4);
 }
@@ -173,6 +200,8 @@ Profile profile_from_json(const std::string& raw) {
         p.left_trigger_dz = deadzone_from_json(j["left_trigger_dz"], def.left_trigger_dz);
     if (j.contains("right_trigger_dz"))
         p.right_trigger_dz= deadzone_from_json(j["right_trigger_dz"], def.right_trigger_dz);
+    if (j.contains("gyro_steering"))
+        p.gyro_steering   = gyro_steering_from_json(j["gyro_steering"]);
     if (j.contains("button_map"))
         p.button_map      = button_map_from_json(j["button_map"]);
     return p;

@@ -6,6 +6,7 @@
 #include "ds4linux/ipc_client.h"
 #include "ds4linux/led_picker.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
@@ -113,6 +114,38 @@ ProfileEditor::ProfileEditor(IpcClient* ipc, QWidget* parent)
     }
     dz->setToolTip("Input below Inner reads as zero; input above Outer reads as full.");
     form->addWidget(dz);
+
+    auto* gyro = new QGroupBox("Gyro steering", editor_);
+    auto* gyl = new QFormLayout(gyro);
+    gyroEnabled_ = new QCheckBox("Tilt the controller to steer with the left stick", gyro);
+    gyroEnabled_->setToolTip("Rolling the controller like a steering wheel moves the left "
+                             "stick left / right, added to the thumbstick.");
+    gyl->addRow(gyroEnabled_);
+    auto angleSpin = [&](double min, double max, const QString& tip) {
+        auto* s = new QDoubleSpinBox(gyro);
+        s->setRange(min, max);
+        s->setDecimals(0);
+        s->setSuffix(" °");
+        s->setToolTip(tip);
+        connect(s, &QDoubleSpinBox::valueChanged, this, [this]() { setDirty(true); });
+        return s;
+    };
+    gyroMaxAngle_ = angleSpin(10, 90, "Tilt that gives full stick deflection");
+    gyroDeadzone_ = angleSpin(0, 30, "Tilt around level that still reads as centre");
+    gyroInvert_   = new QCheckBox("Invert direction", gyro);
+    gyl->addRow("Full lock at", gyroMaxAngle_);
+    gyl->addRow("Deadzone", gyroDeadzone_);
+    gyl->addRow(gyroInvert_);
+    auto updateGyro = [this]() {
+        const bool on = gyroEnabled_->isChecked();
+        gyroMaxAngle_->setEnabled(on);
+        gyroDeadzone_->setEnabled(on);
+        gyroInvert_->setEnabled(on);
+        setDirty(true);
+    };
+    connect(gyroEnabled_, &QCheckBox::toggled, this, updateGyro);
+    connect(gyroInvert_,  &QCheckBox::toggled, this, [this]() { setDirty(true); });
+    form->addWidget(gyro);
 
     auto* remapBox = new QGroupBox("Button remapping", editor_);
     auto* rl = new QVBoxLayout(remapBox);
@@ -260,6 +293,13 @@ void ProfileEditor::showProfile(const Profile& p) {
     setDeadzone(rightStick_, p.right_stick_dz);
     setDeadzone(l2_, p.left_trigger_dz);
     setDeadzone(r2_, p.right_trigger_dz);
+    gyroMaxAngle_->setValue(p.gyro_steering.max_angle);
+    gyroDeadzone_->setValue(p.gyro_steering.deadzone);
+    gyroInvert_->setChecked(p.gyro_steering.invert);
+    gyroEnabled_->setChecked(p.gyro_steering.enabled);
+    for (QWidget* w : std::initializer_list<QWidget*>{gyroMaxAngle_, gyroDeadzone_, gyroInvert_}) {
+        w->setEnabled(p.gyro_steering.enabled);
+    }
 
     for (int i = 0; i < remap_->rowCount(); ++i) {
         auto* combo = qobject_cast<QComboBox*>(remap_->cellWidget(i, 1));
@@ -284,6 +324,10 @@ Profile ProfileEditor::collect() const {
     p.right_stick_dz   = getDeadzone(rightStick_);
     p.left_trigger_dz  = getDeadzone(l2_);
     p.right_trigger_dz = getDeadzone(r2_);
+    p.gyro_steering.enabled   = gyroEnabled_->isChecked();
+    p.gyro_steering.max_angle = gyroMaxAngle_->value();
+    p.gyro_steering.deadzone  = gyroDeadzone_->value();
+    p.gyro_steering.invert    = gyroInvert_->isChecked();
     for (int i = 0; i < remap_->rowCount(); ++i) {
         auto* combo = qobject_cast<QComboBox*>(remap_->cellWidget(i, 1));
         if (combo->currentIndex() != i) {

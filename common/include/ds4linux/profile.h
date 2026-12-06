@@ -49,6 +49,17 @@ inline DeadzoneParams trigger_deadzone(double inner, double outer) {
     return {on ? DeadzoneType::Circular : DeadzoneType::None, inner, outer};
 }
 
+// ── Gyro steering ────────────────────────────────────────────────────────────
+// Tilting the controller like a steering wheel (rolling it about the axis
+// that points away from the player) moves the left stick's X axis.  The tilt
+// is added to the physical stick, which still works for corrections.
+struct GyroSteeringParams {
+    bool   enabled   = false;
+    double max_angle = 45.0;   // degrees of roll for full deflection (10–90)
+    double deadzone  = 2.0;    // degrees of roll that still read as centre (0–30)
+    bool   invert    = false;  // swap left / right
+};
+
 // ── DS4 buttons (remapping sources and targets) ──────────────────────────────
 enum class DS4Button : std::uint8_t {
     Cross, Circle, Square, Triangle,
@@ -88,6 +99,9 @@ struct Profile {
     DeadzoneParams right_stick_dz  = {};
     DeadzoneParams left_trigger_dz = { DeadzoneType::None, 0.0, 1.0 };
     DeadzoneParams right_trigger_dz= { DeadzoneType::None, 0.0, 1.0 };
+
+    // Left stick X from controller roll
+    GyroSteeringParams gyro_steering = {};
 
     // Button remaps (empty = identity mapping)
     ButtonMap     button_map       = {};
