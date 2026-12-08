@@ -17,10 +17,9 @@ using ButtonSet = std::array<bool, kDS4ButtonCount>;
 [[nodiscard]] ButtonSet pressed_buttons(const DS4InputState& s);
 
 /// Tracks the controller's roll: its tilt about the axis pointing away from
-/// the player, in degrees, positive with the right side down.  The
-/// accelerometer gives the absolute tilt (gravity) and the gyro's roll rate
-/// smooths it, so shakes and bumps don't jitter the result (complementary
-/// filter).  Feed it every motion frame.
+/// the player, in degrees, positive with the right side down.  The tilt comes
+/// from the accelerometer (gravity), smoothed adaptively: strongly at rest,
+/// barely while turning (One Euro filter).  Feed it every motion frame.
 class RollTracker {
 public:
     /// Update from the state's IMU fields; `now` times the frame when the
@@ -33,6 +32,7 @@ public:
 private:
     bool          valid_ = false;
     double        roll_  = 0.0;
+    double        speed_ = 0.0;   // smoothed tilt speed, deg/s
     bool          had_sensor_time_ = false;
     std::uint32_t last_sensor_us_  = 0;
     std::chrono::steady_clock::time_point last_time_{};

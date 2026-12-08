@@ -2,8 +2,6 @@
 
 #include "ds4linux/mapping.h"
 
-#include <ds4linux/constants.h>
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -60,11 +58,22 @@ static void apply_trigger_deadzone(std::uint8_t& t, const DeadzoneParams& dz) {
 
 // ── Gyro steering ────────────────────────────────────────────────────────────
 
-// Time constant of the complementary filter: the accelerometer corrects the
-// integrated gyro (and its drift) over about this long.
-static constexpr double kRollTau    = 0.25;  // s
-// A longer gap between motion frames restarts from the accelerometer alone.
+// One Euro filter (Casiez et al. 2012) on the accelerometer's tilt: heavy
+// smoothing while the controller is held still, almost none while it turns,
+// so it neither jitters at rest nor lags a fast swing.  The gyro isn't used:
+// with the controller pitched toward the player a steering turn spreads over
+// several gyro axes, and reading one of them lagged by up to seconds.
+static constexpr double kRollMinCutoff   = 1.0;   // Hz, at rest
+static constexpr double kRollBeta        = 0.05;  // cutoff increase per deg/s
+static constexpr double kRollSpeedCutoff = 1.0;   // Hz, for the speed estimate
+// A longer gap between motion frames restarts from the raw tilt.
 static constexpr double kRollMaxGap = 0.25;  // s
+
+/// Smoothing factor of a first-order low-pass at `cutoff` Hz for a step `dt`.
+static double lowpass_alpha(double cutoff, double dt) {
+    const double tau = 1.0 / (2.0 * std::numbers::pi * cutoff);
+    return dt / (dt + tau);
+}
 
 double RollTracker::update(const DS4InputState& s, std::chrono::steady_clock::time_point now) {
     double dt = 0.0;
@@ -89,13 +98,12 @@ double RollTracker::update(const DS4InputState& s, std::chrono::steady_clock::ti
 
     if (!valid_ || dt > kRollMaxGap) {
         roll_  = accel_roll;
+        speed_ = 0.0;
         valid_ = true;
     } else if (dt > 0) {
-        // In the IMU's right-handed frame a positive roll rate (gyro Z)
-        // increases atan2(x, y); both are negated above, so negate it too.
-        const double rate = -static_cast<double>(s.gyro_z) / kDS4GyroPerDegS;  // deg/s
-        const double a = kRollTau / (kRollTau + dt);
-        roll_ = a * (roll_ + rate * dt) + (1.0 - a) * accel_roll;
+        speed_ += lowpass_alpha(kRollSpeedCutoff, dt) * ((accel_roll - roll_) / dt - speed_);
+        const double cutoff = kRollMinCutoff + kRollBeta * std::fabs(speed_);
+        roll_ += lowpass_alpha(cutoff, dt) * (accel_roll - roll_);
     }
     return roll_;
 }

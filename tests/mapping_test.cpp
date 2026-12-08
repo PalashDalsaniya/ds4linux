@@ -5,8 +5,10 @@
 
 #include <ds4linux/constants.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <numbers>
 #include <string>
 using namespace ds4linux; using namespace ds4linux::daemon;
 static int fails = 0;
@@ -62,7 +64,7 @@ int main() {
       s.lx = 0x80 - 64; CHECK(apply_profile(s, g, 22.5).lx == 0x80);  // stick left cancels tilt right
       s.lx = 255; CHECK(apply_profile(s, g, 30.0).lx == 255);         // sum clamps
       g.gyro_steering.invert = true; s.lx = 0x80; CHECK(apply_profile(s, g, 40.0).lx == 0); }
-    // roll tracker: no data → 0, level → 0, tilt converges, pitch-independent, gyro spikes smoothed
+    // roll tracker: no data → 0, level → 0, tilt converges, pitch-independent
     { using namespace std::chrono; RollTracker t; DS4InputState s; auto now = steady_clock::now();
       CHECK(t.update(s, now) == 0.0 && t.degrees() == 0.0);  // no motion data
       s.accel_y = 8192; s.has_sensor_time = true; s.sensor_time_us = 1000;
@@ -75,10 +77,25 @@ int main() {
       { RollTracker p; DS4InputState q = s; q.accel_y = static_cast<std::int16_t>(8192 * std::sqrt(3.0) / 2 * 0.5);
         q.accel_z = static_cast<std::int16_t>(8192 * std::sqrt(3.0) / 2 * std::sqrt(3.0) / 2);
         CHECK(std::fabs(p.update(q, now) - 30.0) < 0.5); }
-      // a short gyro spike with steady gravity barely moves it
-      s.gyro_z = -200 * kDS4GyroPerDegS; s.sensor_time_us += 4000; t.update(s, now);  // rolling further right
-      CHECK(t.degrees() > 30.0 && t.degrees() < 31.5);
       t.reset(); CHECK(t.degrees() == 0.0); }
+    // roll tracker smoothing: jitter at rest is damped, a fast full swing is followed without lag
+    { using namespace std::chrono; auto now = steady_clock::now();
+      auto at = [](double deg) {   // level controller rolled by deg (positive = right side down)
+          DS4InputState s; const double r = deg * std::numbers::pi / 180;
+          s.accel_x = static_cast<std::int16_t>(std::lround(-8192 * std::sin(r)));
+          s.accel_y = static_cast<std::int16_t>(std::lround(8192 * std::cos(r)));
+          s.has_sensor_time = true; return s; };
+      RollTracker t; std::uint32_t us = 0; double worst = 0;
+      for (int i = 0; i < 500; ++i) {   // 2 s at 250 Hz, ±1.5° sensor noise
+          auto s = at(i % 2 ? 1.5 : -1.5); s.sensor_time_us = us += 4000;
+          const double r = t.update(s, now); if (i > 250) worst = std::max(worst, std::fabs(r)); }
+      CHECK(worst < 0.5);
+      for (int i = 0; i < 250; ++i) { auto s = at(-40); s.sensor_time_us = us += 4000; t.update(s, now); }
+      for (int i = 1; i <= 25; ++i) {   // -40° → +40° in 100 ms
+          auto s = at(-40 + 80.0 * i / 25); s.sensor_time_us = us += 4000; t.update(s, now); }
+      CHECK(t.degrees() > 25.0);        // already most of the way there
+      for (int i = 0; i < 10; ++i) { auto s = at(40); s.sensor_time_us = us += 4000; t.update(s, now); }
+      CHECK(t.degrees() > 37.0); }      // and settled 40 ms later
     // gyro steering JSON: round trip and clamping
     { Profile p; p.name = "G"; p.gyro_steering = {true, 30.0, 4.0, true};
       Profile q = profile_from_json(profile_to_json(p));
