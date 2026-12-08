@@ -62,6 +62,8 @@ Profiles:
       rumble        0-100 (percent)
       left-stick, right-stick        INNER[,OUTER[,circular|square|none]] (percent)
       l2, r2                         INNER[,OUTER] trigger deadzone (percent)
+      gyro-steering  off | on | MAX[,DEADZONE[,invert|normal]]
+                     tilt steers the left stick X (angles in degrees)
   profile remap <NAME> <FROM> <TO>   Remap a button (TO may be "none" to disable)
   profile unmap <NAME> <FROM>        Remove a remap
   profile import <FILE>              Save a profile from a JSON file
@@ -322,6 +324,24 @@ DeadzoneParams parse_deadzone(const std::string& value, bool stick, DeadzonePara
     return dz;
 }
 
+GyroSteeringParams parse_gyro_steering(const std::string& value, GyroSteeringParams g) {
+    if (value == "off") { g.enabled = false; return g; }
+    g.enabled = true;
+    if (value == "on") return g;
+    const auto parts = split(value, ',');
+    if (parts.empty() || parts.size() > 3) {
+        throw UsageError("Use off, on or MAX[,DEADZONE[,invert|normal]]");
+    }
+    g.max_angle = parse_int(parts[0], 10, 90, "Max angle");
+    if (parts.size() > 1) g.deadzone = parse_int(parts[1], 0, 30, "Deadzone");
+    if (g.deadzone > g.max_angle - 5) throw UsageError("Deadzone must be at least 5 below MAX");
+    if (parts.size() > 2) {
+        if (parts[2] != "invert" && parts[2] != "normal") throw UsageError("Use invert or normal");
+        g.invert = parts[2] == "invert";
+    }
+    return g;
+}
+
 void cmd_profile(Client& c, const std::vector<std::string>& a, const json& device) {
     if (a.empty()) throw UsageError("Missing profile command");
     const auto& sub = a[0];
@@ -380,6 +400,8 @@ void cmd_profile(Client& c, const std::vector<std::string>& a, const json& devic
             } else if (key == "l2" || key == "r2") {
                 auto& dz = key == "l2" ? p.left_trigger_dz : p.right_trigger_dz;
                 dz = parse_deadzone(value, false, dz);
+            } else if (key == "gyro-steering") {
+                p.gyro_steering = parse_gyro_steering(value, p.gyro_steering);
             } else {
                 throw UsageError("Unknown setting: " + key);
             }
@@ -482,7 +504,7 @@ void cmd_test(Client& c, const json& device) {
             }
         }
         std::printf("\n");
-        print_state(st["output"], "Output (after profile: deadzones, remaps)");
+        print_state(st["output"], "Output (after profile: deadzones, gyro steering, remaps)");
         std::printf("\033[J");
         std::fflush(stdout);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));

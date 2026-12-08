@@ -6,7 +6,7 @@ A native Linux clone of [DS4Windows](https://ds4-windows.com/download/). ds4linu
 
 - **Virtual DualShock 4** with buttons, sticks, triggers, two-finger touchpad, gyro and accelerometer, battery level, rumble and lightbar. Or a **virtual Xbox 360** controller with rumble, for XInput-only games. Switch at any time.
 - **DualShock 4, DualSense and DualSense Edge**, over USB or Bluetooth. Several controllers at once, each with its own virtual controller.
-- **Profiles**, remembered per controller: stick deadzones (circular / square), trigger deadzones, button remapping, rumble strength, lightbar colour.
+- **Profiles**, remembered per controller: stick deadzones (circular / square), trigger deadzones, gyro steering (tilt to steer), button remapping, rumble strength, lightbar colour.
 - **Hotplug**: controllers can be connected and disconnected at any time.
 - **On demand**: start it when you want emulation; stop it and your controllers are normal controllers again. Optionally start at boot.
 - **`ds4linux-ctl`** command-line tool and a **Qt 6 GUI** with a live controller tester.
@@ -34,6 +34,40 @@ ds4linux-ctl profile set Racing output x360       # emulate an Xbox 360 controll
 ds4linux-ctl profile remap Racing cross circle
 ds4linux-ctl -d 1 profile use Racing
 ```
+
+## Building from source
+
+To run the latest code, or a branch or fork that has no release yet, build it yourself. On Debian / Ubuntu / Linux Mint (for Arch and Fedora, see [Installation](docs/installation.md#building-from-source)):
+
+```bash
+sudo apt install cmake ninja-build build-essential libevdev-dev libudev-dev nlohmann-json3-dev qt6-base-dev
+
+git clone https://github.com/PalashDalsaniya/ds4linux.git   # or your fork; add -b BRANCH for a branch
+cd ds4linux
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDS4LINUX_BUILD_GUI=ON
+cmake --build build
+```
+
+**Try it without installing:** stop any installed ds4linux first (`ds4linux-ctl stop`), then run the daemon from the build folder with its own socket and settings:
+
+```bash
+sudo ./build/daemon/ds4linux-daemon --socket=/tmp/ds4.sock --state-dir=/tmp/ds4-state
+./build/cli/ds4linux-ctl --socket /tmp/ds4.sock list    # in another terminal
+./build/gui/ds4linux-gui --socket /tmp/ds4.sock
+```
+
+**Install it** (replaces an installed package's files in `/usr`):
+
+```bash
+sudo cmake --install build --prefix /usr
+sudo systemctl daemon-reload
+sudo cp config/99-ds4linux.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger
+sudo modprobe uhid uinput
+printf 'uhid\nuinput\n' | sudo tee /etc/modules-load.d/ds4linux.conf > /dev/null
+```
+
+To update later: `git pull`, `cmake --build build`, and install again.
 
 ## Documentation
 

@@ -9,6 +9,7 @@
 
 #include <functional>
 
+class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
@@ -64,6 +65,10 @@ private:
     QSlider*     rumble_    = nullptr;
     QLabel*      rumbleLbl_ = nullptr;
     DeadzoneControls leftStick_, rightStick_, l2_, r2_;
+    QCheckBox*      gyroEnabled_  = nullptr;
+    QDoubleSpinBox* gyroMaxAngle_ = nullptr;
+    QDoubleSpinBox* gyroDeadzone_ = nullptr;
+    QCheckBox*      gyroInvert_   = nullptr;
     QTableWidget* remap_    = nullptr;
     QPushButton* saveBtn_   = nullptr;
     QPushButton* revertBtn_ = nullptr;

@@ -19,7 +19,7 @@ Every connected controller with its model, connection (USB / Bluetooth), battery
 
 ## Profiles
 
-Create, duplicate, delete and edit profiles: emulated controller (DualShock 4 / Xbox 360), lightbar colour, rumble strength, stick deadzones (inner, outer, circular / square / none), trigger deadzones and button remapping. **Save** applies the changes to every controller using the profile. **Try lightbar colour** and **Test rumble** try the settings on the controller before saving. The Default profile can be edited but not deleted. See [Profiles](profiles.md) for what each setting does.
+Create, duplicate, delete and edit profiles: emulated controller (DualShock 4 / Xbox 360), lightbar colour, rumble strength, stick deadzones (inner, outer, circular / square / none), trigger deadzones, gyro steering (tilt to steer with the left stick) and button remapping. **Save** applies the changes to every controller using the profile. **Try lightbar colour** and **Test rumble** try the settings on the controller before saving. The Default profile can be edited but not deleted. See [Profiles](profiles.md) for what each setting does.
 
 ## Controller test
 

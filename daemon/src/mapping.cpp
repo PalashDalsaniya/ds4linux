@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numbers>
 
 namespace ds4linux::daemon {
 
@@ -53,6 +54,66 @@ static void apply_trigger_deadzone(std::uint8_t& t, const DeadzoneParams& dz) {
     if (dz.type == DeadzoneType::None) return;
     const double f = std::min(1.0, rescale(t / 255.0, dz));
     t = static_cast<std::uint8_t>(std::lround(f * 255.0));
+}
+
+// ── Gyro steering ────────────────────────────────────────────────────────────
+
+// One Euro filter (Casiez et al. 2012) on the accelerometer's tilt: heavy
+// smoothing while the controller is held still, almost none while it turns,
+// so it neither jitters at rest nor lags a fast swing.  The gyro isn't used:
+// with the controller pitched toward the player a steering turn spreads over
+// several gyro axes, and reading one of them lagged by up to seconds.
+static constexpr double kRollMinCutoff   = 1.0;   // Hz, at rest
+static constexpr double kRollBeta        = 0.05;  // cutoff increase per deg/s
+static constexpr double kRollSpeedCutoff = 1.0;   // Hz, for the speed estimate
+// A longer gap between motion frames restarts from the raw tilt.
+static constexpr double kRollMaxGap = 0.25;  // s
+
+/// Smoothing factor of a first-order low-pass at `cutoff` Hz for a step `dt`.
+static double lowpass_alpha(double cutoff, double dt) {
+    const double tau = 1.0 / (2.0 * std::numbers::pi * cutoff);
+    return dt / (dt + tau);
+}
+
+double RollTracker::update(const DS4InputState& s, std::chrono::steady_clock::time_point now) {
+    double dt = 0.0;
+    if (s.has_sensor_time && had_sensor_time_) {
+        dt = static_cast<std::uint32_t>(s.sensor_time_us - last_sensor_us_) * 1e-6;
+    } else if (last_time_ != std::chrono::steady_clock::time_point{}) {
+        dt = std::chrono::duration<double>(now - last_time_).count();
+    }
+    had_sensor_time_ = s.has_sensor_time;
+    last_sensor_us_  = s.sensor_time_us;
+    last_time_       = now;
+
+    const double ax = s.accel_x, ay = s.accel_y, az = s.accel_z;
+    if (ax == 0 && ay == 0 && az == 0) {   // no motion data
+        valid_ = false;
+        return 0.0;
+    }
+    // Roll from gravity, independent of how far the controller is pitched.
+    // Accel X goes positive when the left side dips, so negate it for
+    // "positive = right side down" (checked on hardware).
+    const double accel_roll = -std::atan2(ax, std::hypot(ay, az)) * 180.0 / std::numbers::pi;
+
+    if (!valid_ || dt > kRollMaxGap) {
+        roll_  = accel_roll;
+        speed_ = 0.0;
+        valid_ = true;
+    } else if (dt > 0) {
+        speed_ += lowpass_alpha(kRollSpeedCutoff, dt) * ((accel_roll - roll_) / dt - speed_);
+        const double cutoff = kRollMinCutoff + kRollBeta * std::fabs(speed_);
+        roll_ += lowpass_alpha(cutoff, dt) * (accel_roll - roll_);
+    }
+    return roll_;
+}
+
+/// Stick deflection (-1..1) for a roll angle under the steering settings.
+static double roll_to_unit(double roll_deg, const GyroSteeringParams& g) {
+    const double m = std::fabs(roll_deg);
+    if (m <= g.deadzone || g.max_angle <= g.deadzone) return 0.0;
+    const double f = std::min(1.0, (m - g.deadzone) / (g.max_angle - g.deadzone));
+    return std::copysign(f, roll_deg) * (g.invert ? -1.0 : 1.0);
 }
 
 // ── Button remapping ─────────────────────────────────────────────────────────
@@ -133,9 +194,13 @@ static void apply_button_map(DS4InputState& s, const ButtonMap& map) {
 
 // ── Public API ───────────────────────────────────────────────────────────────
 
-DS4InputState apply_profile(const DS4InputState& raw, const Profile& p) {
+DS4InputState apply_profile(const DS4InputState& raw, const Profile& p, double roll_deg) {
     DS4InputState s = raw;
     apply_stick_deadzone(s.lx, s.ly, p.left_stick_dz);
+    if (p.gyro_steering.enabled) {
+        // Added to the physical stick so the thumb can still correct
+        s.lx = unit_to_stick(stick_to_unit(s.lx) + roll_to_unit(roll_deg, p.gyro_steering));
+    }
     apply_stick_deadzone(s.rx, s.ry, p.right_stick_dz);
     apply_trigger_deadzone(s.l2, p.left_trigger_dz);
     apply_trigger_deadzone(s.r2, p.right_trigger_dz);

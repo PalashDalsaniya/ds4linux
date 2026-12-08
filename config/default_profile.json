@@ -27,5 +27,11 @@
         "inner": 0.0,
         "outer": 1.0
     },
+    "gyro_steering": {
+        "enabled": false,
+        "max_angle": 45.0,
+        "deadzone": 2.0,
+        "invert": false
+    },
     "button_map": {}
 }
